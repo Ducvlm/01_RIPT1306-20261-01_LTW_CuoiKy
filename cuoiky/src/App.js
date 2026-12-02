@@ -42,8 +42,6 @@ function App() {
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<Home />} />
-          
-
           <Route
             path="login"
             element={
@@ -87,7 +85,7 @@ function App() {
               </ProtectedRoute>
             }
           />
-           <Route
+          <Route
             path="exam-room/:examCode"
             element={
               <ProtectedRoute allowedRoles={['student', 'admin']}>
