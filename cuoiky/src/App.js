@@ -6,6 +6,8 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import ExamRoom from './pages/ExamRoom';
 import ExamList from './pages/ExamList';
+import ExamHistory from './pages/ExamHistory';
+import AttemptDetail from './pages/AttemptDetail';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -90,6 +92,22 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['student', 'admin']}>
                 <ExamRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="history"
+            element={
+              <ProtectedRoute allowedRoles={['student', 'admin']}>
+                <ExamHistory />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="results/:attemptId"
+            element={
+              <ProtectedRoute allowedRoles={['student', 'teacher', 'admin']}>
+                <AttemptDetail />
               </ProtectedRoute>
             }
           />

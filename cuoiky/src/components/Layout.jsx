@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { GraduationCap, LogOut, Menu, X, Home, ShieldCheck, Library, ClipboardList } from 'lucide-react';
+import { GraduationCap, LogOut, Menu, X, Home, ShieldCheck, Library, ClipboardList, History } from 'lucide-react';
 
 const ROLE_LABEL = {
   admin: 'Quản trị viên',
@@ -43,6 +43,7 @@ const Layout = () => {
   }
   if (user?.role === 'student') {
     navItems.push({ to: '/exams', label: 'Phòng thi trực tuyến', icon: ClipboardList });
+    navItems.push({ to: '/history', label: 'Lịch sử thi', icon: History });
   }
 
   const desktopLinkCls = ({ isActive }) =>
