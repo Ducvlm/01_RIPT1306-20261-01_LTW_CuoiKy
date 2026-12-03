@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { GraduationCap, LogOut, Menu, X, Home, ShieldCheck, Library, ClipboardList, History } from 'lucide-react';
+import { GraduationCap, LogOut, Menu, X, Home, ShieldCheck, Library, ClipboardList, History, BarChart3 } from 'lucide-react';
 
 const ROLE_LABEL = {
   admin: 'Quản trị viên',
@@ -39,7 +39,8 @@ const Layout = () => {
     navItems.push({ to: '/admin', label: 'Quản trị hệ thống', icon: ShieldCheck });
   }
   if (user?.role === 'teacher') {
-    navItems.push({ to: '/teacher', label: 'Ngân hàng đề thi', icon: Library });
+    navItems.push({ to: '/teacher', label: 'Ngân hàng đề thi', icon: Library, end: true });
+    navItems.push({ to: '/teacher/results', label: 'Bảng điểm & Thống kê', icon: BarChart3 });
   }
   if (user?.role === 'student') {
     navItems.push({ to: '/exams', label: 'Phòng thi trực tuyến', icon: ClipboardList });

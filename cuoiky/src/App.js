@@ -8,6 +8,7 @@ import ExamRoom from './pages/ExamRoom';
 import ExamList from './pages/ExamList';
 import ExamHistory from './pages/ExamHistory';
 import AttemptDetail from './pages/AttemptDetail';
+import TeacherResults from './pages/TeacherResults';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -76,6 +77,14 @@ function App() {
                   title="Ngân hàng đề thi & Câu hỏi"
                   description="Khu vực dành cho giảng viên biên soạn câu hỏi trắc nghiệm và tổ chức ca thi."
                 />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="teacher/results"
+            element={
+              <ProtectedRoute allowedRoles={['teacher', 'admin']}>
+                <TeacherResults />
               </ProtectedRoute>
             }
           />
