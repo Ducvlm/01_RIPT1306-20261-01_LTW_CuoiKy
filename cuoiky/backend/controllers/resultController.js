@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const Exam = require('../models/Exam');
 const ExamAttempt = require('../models/ExamAttempts');
 
 const isExactMatchAnswers = (selected = [], correct = []) => {
@@ -208,7 +209,207 @@ const getAttemptDetail = async (req, res) => {
     }
 };
 
+// GET /api/results/exams — Danh sách kỳ thi dành cho Giảng viên / Admin chọn xem bảng điểm & thống kê
+const getTeacherExams = async (req, res) => {
+    try {
+        const filter = req.user.role === 'admin' ? {} : { teacherId: req.user.userId };
+
+        const exams = await Exam.find(filter)
+            .populate('subjectId', 'subjectCode name')
+            .select('examCode title subjectId duration openTime closeTime questions teacherId createdAt')
+            .sort({ createdAt: -1 });
+
+        const examIds = exams.map((e) => e._id);
+        const attemptCounts = await ExamAttempt.aggregate([
+            { $match: { examId: { $in: examIds }, status: 'submitted' } },
+            { $group: { _id: '$examId', submittedCount: { $sum: 1 } } }
+        ]);
+
+        const countMap = new Map(
+            attemptCounts.map((item) => [item._id.toString(), item.submittedCount])
+        );
+
+        const result = exams.map((exam) => ({
+            _id: exam._id,
+            examCode: exam.examCode,
+            title: exam.title,
+            subject: exam.subjectId || null,
+            duration: exam.duration,
+            openTime: exam.openTime,
+            closeTime: exam.closeTime,
+            totalQuestions: Array.isArray(exam.questions) ? exam.questions.length : 0,
+            submittedCount: countMap.get(exam._id.toString()) || 0
+        }));
+
+        res.status(200).json(result);
+    } catch (error) {
+        console.error('Lỗi lấy danh sách kỳ thi giảng viên:', error);
+        res.status(500).json({ message: 'Lỗi server khi tải danh sách kỳ thi!' });
+    }
+};
+
+// GET /api/results/exam/:examId/scores — Bảng điểm kỳ thi có phân trang, sắp xếp & tìm kiếm trên server
+const getExamScoreboard = async (req, res) => {
+    try {
+        const { examId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(examId)) {
+            return res.status(400).json({ message: 'Mã kỳ thi không hợp lệ!' });
+        }
+
+        const exam = await Exam.findById(examId)
+            .populate('subjectId', 'subjectCode name')
+            .select('examCode title subjectId duration questions teacherId');
+
+        if (!exam) {
+            return res.status(404).json({ message: 'Không tìm thấy kỳ thi!' });
+        }
+
+        // Giảng viên chỉ được xem bảng điểm các đề thi do mình phụ trách (Admin xem được tất cả)
+        if (
+            req.user.role === 'teacher' &&
+            exam.teacherId &&
+            exam.teacherId.toString() !== req.user.userId
+        ) {
+            return res
+                .status(403)
+                .json({ message: 'Bạn không có quyền xem bảng điểm của kỳ thi này!' });
+        }
+
+        // Parse & validate query params
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+        const skip = (page - 1) * limit;
+
+        const sortOrder = req.query.order === 'asc' ? 1 : -1;
+        const SORT_WHITELIST = {
+            score: { score: sortOrder, submittedAt: -1 },
+            submittedAt: { submittedAt: sortOrder, _id: -1 },
+            correctCount: { correctCount: sortOrder, submittedAt: -1 },
+            studentName: { 'student.username': sortOrder, submittedAt: -1 }
+        };
+        const sortBy = SORT_WHITELIST[req.query.sortBy] ? req.query.sortBy : 'score';
+        const sortStage = SORT_WHITELIST[sortBy];
+
+        const search = (req.query.search || '').trim();
+        const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        const pipeline = [
+            {
+                $match: {
+                    examId: new mongoose.Types.ObjectId(examId),
+                    status: 'submitted'
+                }
+            },
+            {
+                $lookup: {
+                    from: 'users',
+                    localField: 'userId',
+                    foreignField: '_id',
+                    as: 'student'
+                }
+            },
+            { $unwind: '$student' }
+        ];
+
+        if (escapedSearch) {
+            pipeline.push({
+                $match: {
+                    $or: [
+                        { 'student.username': { $regex: escapedSearch, $options: 'i' } },
+                        { 'student.email': { $regex: escapedSearch, $options: 'i' } }
+                    ]
+                }
+            });
+        }
+
+        const totalQuestions = Array.isArray(exam.questions) ? exam.questions.length : 0;
+
+        pipeline.push({
+            $facet: {
+                items: [
+                    { $sort: sortStage },
+                    { $skip: skip },
+                    { $limit: limit },
+                    {
+                        $project: {
+                            _id: 0,
+                            attemptId: '$_id',
+                            student: {
+                                _id: '$student._id',
+                                username: '$student.username',
+                                email: '$student.email'
+                            },
+                            score: { $ifNull: ['$score', 0] },
+                            correctCount: { $ifNull: ['$correctCount', 0] },
+                            totalQuestions: { $literal: totalQuestions },
+                            startTime: '$startTime',
+                            submittedAt: '$submittedAt',
+                            durationSeconds: {
+                                $cond: [
+                                    { $and: ['$submittedAt', '$startTime'] },
+                                    {
+                                        $max: [
+                                            0,
+                                            {
+                                                $round: [
+                                                    {
+                                                        $divide: [
+                                                            { $subtract: ['$submittedAt', '$startTime'] },
+                                                            1000
+                                                        ]
+                                                    },
+                                                    0
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    null
+                                ]
+                            }
+                        }
+                    }
+                ],
+                totalCount: [{ $count: 'count' }]
+            }
+        });
+
+        const [aggResult] = await ExamAttempt.aggregate(pipeline);
+        const items = aggResult?.items || [];
+        const totalItems = aggResult?.totalCount?.[0]?.count || 0;
+        const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+
+        res.status(200).json({
+            exam: {
+                _id: exam._id,
+                examCode: exam.examCode,
+                title: exam.title,
+                duration: exam.duration,
+                totalQuestions,
+                subject: exam.subjectId || null
+            },
+            pagination: {
+                page,
+                limit,
+                totalItems,
+                totalPages,
+                hasPrevPage: page > 1,
+                hasNextPage: page < totalPages
+            },
+            sort: {
+                sortBy,
+                order: sortOrder === 1 ? 'asc' : 'desc'
+            },
+            items
+        });
+    } catch (error) {
+        console.error('Lỗi lấy bảng điểm kỳ thi:', error);
+        res.status(500).json({ message: 'Lỗi server khi tải bảng điểm kỳ thi!' });
+    }
+};
+
 module.exports = {
     getMyHistory,
-    getAttemptDetail
+    getAttemptDetail,
+    getTeacherExams,
+    getExamScoreboard
 };
