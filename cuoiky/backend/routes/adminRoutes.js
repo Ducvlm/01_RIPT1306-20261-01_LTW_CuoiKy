@@ -14,14 +14,12 @@ const {
     updateSubject,
     deleteSubject
 } = require('../controllers/adminController');
-// Route thống kê tổng quan và toán tử MongoDB
-router.get('/stats', getDashboardStats);
-router.get('/exam-analytics', getExamAnalytics);
 // Áp dụng bảo vệ: Bắt buộc đăng nhập & phải có quyền 'admin' cho tất cả route bên dưới
 router.use(verifyToken, verifyRole(['admin']));
 
-// Route thống kê tổng quan
+// Route thống kê tổng quan và toán tử MongoDB
 router.get('/stats', getDashboardStats);
+router.get('/exam-analytics', getExamAnalytics);
 
 // Routes quản lý tài khoản (CRUD + Khóa/Mở)
 router.get('/users', getAllUsers);
