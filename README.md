@@ -24,24 +24,24 @@
 
 Yêu cầu môi trường: **Node.js 20+**, **npm** và **MongoDB Atlas** (hoặc MongoDB cục bộ `mongodb://127.0.0.1:27017/test`).
 
-### 1. Cấu hình & Chạy Backend
+### 1. Cấu hình & Chạy Backend (`server/`)
 
 Mở terminal tại thư mục gốc:
 
 ```bash
 # Cài đặt thư viện backend
-npm --prefix backend install
+npm --prefix server install
 
-# Tạo file biến môi trường backend/.env (xem cấu hình bên dưới)
+# Tạo file biến môi trường server/.env (xem cấu hình bên dưới)
 
 # Nạp dữ liệu mẫu (Users, Subjects, Questions, Exams, ExamAttempts)
-npm --prefix backend run seed
+npm --prefix server run seed
 
 # Khởi động backend (mặc định cổng 5000)
-npm --prefix backend start
+npm --prefix server start
 ```
 
-Tạo file `backend/.env` với nội dung:
+Tạo file `server/.env` với nội dung:
 
 ```env
 PORT=5000
@@ -49,29 +49,29 @@ MONGO_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/
 JWT_SECRET=thitracnghiem_secret_key_2026
 ```
 
-> **Ghi chú CSDL:** Hệ thống kết nối MongoDB thông qua biến `MONGO_URI` trong `backend/.env`. Khi chuỗi kết nối MongoDB Atlas kết thúc bằng `/`, Mongoose sẽ tự động lưu toàn bộ 5 collections vào database mặc định tên là `test`.
+> **Ghi chú CSDL:** Hệ thống kết nối MongoDB thông qua biến `MONGO_URI` trong `server/.env`. Khi chuỗi kết nối MongoDB Atlas kết thúc bằng `/`, Mongoose sẽ tự động lưu toàn bộ 5 collections vào database mặc định tên là `test`.
 
-### 2. Chạy Frontend
+### 2. Chạy Frontend (`client/`)
 
 Mở một terminal khác tại thư mục gốc:
 
 ```bash
 # Cài đặt thư viện frontend
-npm install
+npm --prefix client install
 
 # Khởi động giao diện React (mặc định cổng 3000)
-npm start
+npm --prefix client start
 ```
 
 Mở trình duyệt truy cập: `http://localhost:3000`
 
-*(Mặc định frontend kết nối tới `http://localhost:5000/api`. Nếu đổi cổng backend, tạo file `.env` ở thư mục gốc và khai báo `REACT_APP_API_URL=http://localhost:<PORT>/api`)*[cite: 4].
+*(Mặc định frontend kết nối tới `http://localhost:5000/api`. Nếu đổi cổng backend, tạo file `client/.env` và khai báo `REACT_APP_API_URL=http://localhost:<PORT>/api`)*
 
 ### 3. Build kiểm tra Production
 
 ```bash
 # Đóng gói giao diện React tối ưu cho môi trường production
-npm run build
+npm --prefix client run build
 ```
 
 ## Tài khoản & Dữ liệu mẫu
