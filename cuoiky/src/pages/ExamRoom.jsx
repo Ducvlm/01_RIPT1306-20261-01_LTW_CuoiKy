@@ -181,12 +181,20 @@ const ExamRoom = () => {
             Số lần chuyển tab: {tabSwitchCount}
           </p>
         )}
-        <button
-          onClick={() => navigate('/exams')}
-          style={{ marginTop: '24px', padding: '10px 20px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
-        >
-          Về danh sách bài thi
-        </button>
+        <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() => navigate(`/results/${result.attemptId || attemptId}`)}
+            style={{ padding: '10px 20px', background: '#198754', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+          >
+            Xem đáp án chi tiết
+          </button>
+          <button
+            onClick={() => navigate('/exams')}
+            style={{ padding: '10px 20px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+          >
+            Về danh sách bài thi
+          </button>
+        </div>
       </div>
     );
   }
