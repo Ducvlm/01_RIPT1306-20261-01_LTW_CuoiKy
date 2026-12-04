@@ -407,9 +407,160 @@ const getExamScoreboard = async (req, res) => {
     }
 };
 
+// GET /api/results/exam/:examId/analytics — Thống kê & Phổ điểm kỳ thi bằng MongoDB Aggregation Pipeline
+const getExamAnalytics = async (req, res) => {
+    try {
+        const { examId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(examId)) {
+            return res.status(400).json({ message: 'Mã kỳ thi không hợp lệ!' });
+        }
+
+        const exam = await Exam.findById(examId)
+            .populate('subjectId', 'subjectCode name')
+            .select('examCode title subjectId duration questions teacherId');
+
+        if (!exam) {
+            return res.status(404).json({ message: 'Không tìm thấy kỳ thi!' });
+        }
+
+        if (
+            req.user.role === 'teacher' &&
+            exam.teacherId &&
+            exam.teacherId.toString() !== req.user.userId
+        ) {
+            return res
+                .status(403)
+                .json({ message: 'Bạn không có quyền xem thống kê của kỳ thi này!' });
+        }
+
+        const SCORE_BUCKETS = [
+            { min: 0, label: '0 - 2', level: 'Kém' },
+            { min: 2, label: '2 - 4', level: 'Yếu' },
+            { min: 4, label: '4 - 5', level: 'Chưa đạt' },
+            { min: 5, label: '5 - 6.5', level: 'Trung bình' },
+            { min: 6.5, label: '6.5 - 8', level: 'Khá' },
+            { min: 8, label: '8 - 10', level: 'Giỏi' }
+        ];
+
+        const [aggResult] = await ExamAttempt.aggregate([
+            {
+                $match: {
+                    examId: new mongoose.Types.ObjectId(examId),
+                    status: 'submitted'
+                }
+            },
+            {
+                $facet: {
+                    summary: [
+                        {
+                            $group: {
+                                _id: null,
+                                totalAttempts: { $sum: 1 },
+                                avgScore: { $avg: '$score' },
+                                maxScore: { $max: '$score' },
+                                minScore: { $min: '$score' },
+                                passedCount: {
+                                    $sum: { $cond: [{ $gte: ['$score', 5] }, 1, 0] }
+                                },
+                                excellentCount: {
+                                    $sum: { $cond: [{ $gte: ['$score', 8] }, 1, 0] }
+                                }
+                            }
+                        },
+                        {
+                            $project: {
+                                _id: 0,
+                                totalAttempts: 1,
+                                avgScore: { $round: [{ $ifNull: ['$avgScore', 0] }, 2] },
+                                maxScore: { $ifNull: ['$maxScore', 0] },
+                                minScore: { $ifNull: ['$minScore', 0] },
+                                passedCount: 1,
+                                excellentCount: 1,
+                                passRate: {
+                                    $cond: [
+                                        { $gt: ['$totalAttempts', 0] },
+                                        {
+                                            $round: [
+                                                {
+                                                    $multiply: [
+                                                        { $divide: ['$passedCount', '$totalAttempts'] },
+                                                        100
+                                                    ]
+                                                },
+                                                1
+                                            ]
+                                        },
+                                        0
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    distribution: [
+                        {
+                            $bucket: {
+                                groupBy: { $ifNull: ['$score', 0] },
+                                boundaries: [0, 2, 4, 5, 6.5, 8, 10.01],
+                                default: 'other',
+                                output: {
+                                    count: { $sum: 1 }
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ]);
+
+        const summary = aggResult?.summary?.[0] || {
+            totalAttempts: 0,
+            avgScore: 0,
+            maxScore: 0,
+            minScore: 0,
+            passedCount: 0,
+            excellentCount: 0,
+            passRate: 0
+        };
+
+        const bucketMap = new Map(
+            (aggResult?.distribution || []).map((b) => [b._id, b.count])
+        );
+
+        const distribution = SCORE_BUCKETS.map((bucket) => {
+            const count = bucketMap.get(bucket.min) || 0;
+            const percentage =
+                summary.totalAttempts > 0
+                    ? Number(((count / summary.totalAttempts) * 100).toFixed(1))
+                    : 0;
+            return {
+                range: bucket.label,
+                level: bucket.level,
+                min: bucket.min,
+                count,
+                percentage
+            };
+        });
+
+        res.status(200).json({
+            exam: {
+                _id: exam._id,
+                examCode: exam.examCode,
+                title: exam.title,
+                subject: exam.subjectId || null
+            },
+            summary,
+            distribution
+        });
+    } catch (error) {
+        console.error('Lỗi thống kê phổ điểm kỳ thi:', error);
+        res.status(500).json({ message: 'Lỗi server khi thống kê phổ điểm kỳ thi!' });
+    }
+};
+
 module.exports = {
     getMyHistory,
     getAttemptDetail,
     getTeacherExams,
-    getExamScoreboard
+    getExamScoreboard,
+    getExamAnalytics
 };
