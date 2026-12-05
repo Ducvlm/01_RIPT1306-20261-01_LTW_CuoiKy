@@ -257,7 +257,6 @@ useEffect(() => {
     };
   }, [users, subjects, serverStats]);
 
-  // Đếm chính xác số tài khoản đăng ký trong từng ngày (7d) hoặc từng cụm 3 ngày (30d)
   const chartData = useMemo(() => {
     const is7d = chartRange === '7d';
     const steps = is7d ? 7 : 10;

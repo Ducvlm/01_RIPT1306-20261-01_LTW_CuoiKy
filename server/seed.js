@@ -23,9 +23,9 @@ const seedData = async () => {
 
         // 1. Tạo dữ liệu Users (3 vai trò: Admin, Teacher, Student)
         const users = await User.insertMany([
-            { username: 'Quản trị viên Admin', email: 'admin@gmail.com', password: hashedPassword, role: 'admin' },
-            { username: 'Giảng viên Java', email: 'teacher@gmail.com', password: hashedPassword, role: 'teacher' },
-            { username: 'Thí sinh Đức', email: 'duc@gmail.com', password: hashedPassword, role: 'student' }
+            { username: 'Quản trị viên', email: 'admin@gmail.com', password: hashedPassword, role: 'admin' },
+            { username: 'Giảng viên', email: 'teacher@gmail.com', password: hashedPassword, role: 'teacher' },
+            { username: 'Thí sinh', email: 'student@gmail.com', password: hashedPassword, role: 'student' }
         ]);
         const teacher = users[1];
         const student = users[2];
