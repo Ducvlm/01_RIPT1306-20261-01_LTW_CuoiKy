@@ -15,7 +15,7 @@ const getQuestions = async (req, res) => {
     }
 
     const questions = await Question.find(filter)
-      .populate('subjectId', 'name code')
+      .populate('subjectId', 'name subjectCode')
       .sort({ createdAt: -1 });
 
     res.status(200).json(questions);

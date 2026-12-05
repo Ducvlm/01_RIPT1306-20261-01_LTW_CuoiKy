@@ -20,7 +20,7 @@ const verifyToken = async (req, res, next) => {
             return res.status(401).json({ message: 'Tài khoản của bạn đã bị khóa!' });
         }
 
-        req.user = { userId: user._id.toString(), role: user.role };
+        req.user = { _id: user._id.toString(), userId: user._id.toString(), role: user.role };
         next();
     } catch (error) {
         return res.status(401).json({ message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn!' });

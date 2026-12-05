@@ -1,92 +1,147 @@
-import React, { useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { createExam, updateConfig } from '../store/examSlice';
-import ExamConfigForm from '../components/ExamConfigForm';
-import useFetch from '../hooks/useFetch';
+import React, { useEffect, useMemo, useState } from 'react';
+import { fetchSubjects, fetchQuestions, createExamApi } from '../api/teacherApi';
+
+const INITIAL = {
+  title: '', examCode: '', subjectId: '',
+  duration: 45, openTime: '', closeTime: '', maxAttempts: 1,
+};
+const inputCls = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm';
 
 const TeacherExamCreate = () => {
-  const dispatch = useDispatch();
-  const { currentExamConfig, loading, error } = useSelector((state) => state.exam);
-  const [mode, setMode] = useState('manual'); 
-  
-  const { data: questions } = useFetch('/api/questions');
+  const [form, setForm] = useState(INITIAL);
+  const [subjects, setSubjects] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [mode, setMode] = useState('manual');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [random, setRandom] = useState({ easy: 0, medium: 0, hard: 0 });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  const handleRandomChange = (e) => {
-    const { name, value } = e.target;
-    dispatch(updateConfig({
-      randomConfig: { ...currentExamConfig.randomConfig, [name]: parseInt(value) }
-    }));
-  };
+  useEffect(() => {
+    fetchSubjects()
+      .then((list) => {
+        const arr = Array.isArray(list) ? list : [];
+        setSubjects(arr);
+        if (arr.length > 0) setForm((p) => ({ ...p, subjectId: p.subjectId || arr[0]._id }));
+      })
+      .catch((err) => setError(err.message));
+  }, []);
 
-  const handleToggleQuestion = (id) => {
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter(qId => qId !== id));
-    } else {
-      setSelectedIds([...selectedIds, id]);
+  useEffect(() => {
+    if (!form.subjectId) return;
+    setSelectedIds([]);
+    fetchQuestions({ subjectId: form.subjectId })
+      .then((list) => setQuestions(Array.isArray(list) ? list : []))
+      .catch((err) => setError(err.message));
+  }, [form.subjectId]);
+
+  const available = useMemo(() => ({
+    easy: questions.filter((q) => q.difficulty === 'easy').length,
+    medium: questions.filter((q) => q.difficulty === 'medium').length,
+    hard: questions.filter((q) => q.difficulty === 'hard').length,
+  }), [questions]);
+
+  const setField = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+  const toggleQuestion = (id) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!form.title.trim()) return setError('Vui lòng nhập tên đề thi.');
+    if (!form.subjectId) return setError('Vui lòng chọn môn học.');
+    if (!form.openTime || !form.closeTime) return setError('Vui lòng chọn giờ mở và giờ đóng.');
+    if (mode === 'manual' && selectedIds.length === 0) return setError('Hãy chọn ít nhất 1 câu hỏi.');
+
+    setSubmitting(true);
+    try {
+      const exam = await createExamApi({
+        title: form.title,
+        examCode: form.examCode,
+        subjectId: form.subjectId,
+        duration: Number(form.duration),
+        maxAttempts: Number(form.maxAttempts),
+        openTime: new Date(form.openTime).toISOString(),
+        closeTime: new Date(form.closeTime).toISOString(),
+        selectionMode: mode,
+        questionIds: mode === 'manual' ? selectedIds : [],
+        randomConfig: mode === 'random' ? random : undefined,
+      });
+      setSuccess(`Đã tạo đề thi! Mã đề để thí sinh vào thi: ${exam.examCode}`);
+      setForm((p) => ({ ...INITIAL, subjectId: p.subjectId }));
+      setSelectedIds([]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleSubmit = () => {
-    const payload = {
-      ...currentExamConfig,
-      manualQuestions: mode === 'manual' ? selectedIds : [],
-      randomConfig: mode === 'random' ? currentExamConfig.randomConfig : null
-    };
-    dispatch(createExam(payload));
-  };
-
   return (
-    <div className="max-w-6xl mx-auto">
-      <h1 className="text-3xl font-bold mb-6">Tạo Đề Thi Mới</h1>
-      <ExamConfigForm />
+    <form onSubmit={handleSubmit} className="max-w-4xl mx-auto p-6 space-y-5">
+      <h1 className="text-2xl font-bold text-gray-800">Tạo & mở kỳ thi</h1>
+      {error && <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm border border-red-200">{error}</div>}
+      {success && <div className="p-3 rounded-lg bg-green-50 text-green-700 text-sm border border-green-200">{success}</div>}
 
-      <div className="flex gap-4 mb-6">
-        <button className={`px-4 py-2 rounded font-bold ${mode === 'manual' ? 'bg-blue-600 text-white' : 'bg-gray-200'}`} onClick={() => setMode('manual')}>
-          Chọn thủ công
-        </button>
-        <button className={`px-4 py-2 rounded font-bold ${mode === 'random' ? 'bg-blue-600 text-white' : 'bg-gray-200'}`} onClick={() => setMode('random')}>
-          Bốc ngẫu nhiên theo độ khó
-        </button>
+      <div className="bg-white p-6 rounded-xl border border-gray-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div><label className="block text-sm font-medium mb-1">Tên đề thi</label>
+          <input name="title" value={form.title} onChange={setField} className={inputCls} /></div>
+        <div><label className="block text-sm font-medium mb-1">Mã đề (bỏ trống để tự sinh)</label>
+          <input name="examCode" value={form.examCode} onChange={setField} className={inputCls} /></div>
+        <div><label className="block text-sm font-medium mb-1">Môn học</label>
+          <select name="subjectId" value={form.subjectId} onChange={setField} className={inputCls}>
+            {subjects.map((s) => <option key={s._id} value={s._id}>{s.subjectCode} - {s.name}</option>)}
+          </select></div>
+        <div><label className="block text-sm font-medium mb-1">Thời gian làm bài (phút)</label>
+          <input type="number" min="1" name="duration" value={form.duration} onChange={setField} className={inputCls} /></div>
+        <div><label className="block text-sm font-medium mb-1">Giờ mở đề</label>
+          <input type="datetime-local" name="openTime" value={form.openTime} onChange={setField} className={inputCls} /></div>
+        <div><label className="block text-sm font-medium mb-1">Giờ đóng đề</label>
+          <input type="datetime-local" name="closeTime" value={form.closeTime} onChange={setField} className={inputCls} /></div>
+        <div><label className="block text-sm font-medium mb-1">Số lần thi tối đa</label>
+          <input type="number" min="1" name="maxAttempts" value={form.maxAttempts} onChange={setField} className={inputCls} /></div>
+      </div>
+
+      <div className="flex gap-3">
+        {['manual', 'random'].map((m) => (
+          <button type="button" key={m} onClick={() => setMode(m)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium ${mode === m ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+            {m === 'manual' ? 'Chọn thủ công' : 'Bốc ngẫu nhiên theo độ khó'}
+          </button>
+        ))}
       </div>
 
       {mode === 'manual' ? (
-        <div className="bg-white p-4 rounded shadow">
-          <h3 className="font-bold mb-2">Chọn câu hỏi từ ngân hàng:</h3>
-          <div className="max-h-96 overflow-y-auto border rounded p-2">
-            {questions?.map(q => (
-              <div key={q.id} className="flex items-center gap-2 p-2 border-b hover:bg-gray-50">
-                <input type="checkbox" checked={selectedIds.includes(q.id)} onChange={() => handleToggleQuestion(q.id)} className="w-5 h-5" />
-                <span>{q.content} <span className="text-sm text-gray-500">({q.difficulty})</span></span>
-              </div>
+        <div className="bg-white p-4 rounded-xl border border-gray-200">
+          <p className="text-sm font-medium mb-2">Câu hỏi trong ngân hàng ({selectedIds.length} đã chọn)</p>
+          <div className="max-h-80 overflow-y-auto divide-y">
+            {questions.length === 0 && <p className="text-sm text-gray-500 p-2">Môn này chưa có câu hỏi.</p>}
+            {questions.map((q) => (
+              <label key={q._id} className="flex items-start gap-2 p-2 text-sm cursor-pointer hover:bg-gray-50">
+                <input type="checkbox" checked={selectedIds.includes(q._id)} onChange={() => toggleQuestion(q._id)} className="mt-1" />
+                <span>{q.content} <em className="text-gray-400">({q.difficulty})</em></span>
+              </label>
             ))}
           </div>
-          <p className="mt-2 font-semibold text-blue-600">Đã chọn: {selectedIds.length} câu</p>
         </div>
       ) : (
-        <div className="bg-white p-4 rounded shadow grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block mb-1 font-medium">Số câu Dễ</label>
-            <input type="number" name="easyCount" value={currentExamConfig.randomConfig.easyCount} onChange={handleRandomChange} className="border p-2 w-full rounded"/>
-          </div>
-          <div>
-            <label className="block mb-1 font-medium">Số câu Trung bình</label>
-            <input type="number" name="mediumCount" value={currentExamConfig.randomConfig.mediumCount} onChange={handleRandomChange} className="border p-2 w-full rounded"/>
-          </div>
-          <div>
-            <label className="block mb-1 font-medium">Số câu Khó</label>
-            <input type="number" name="hardCount" value={currentExamConfig.randomConfig.hardCount} onChange={handleRandomChange} className="border p-2 w-full rounded"/>
-          </div>
+        <div className="bg-white p-4 rounded-xl border border-gray-200 grid grid-cols-3 gap-4">
+          {[['easy', 'Dễ'], ['medium', 'Trung bình'], ['hard', 'Khó']].map(([key, label]) => (
+            <div key={key}>
+              <label className="block text-sm font-medium mb-1">Số câu {label} (có {available[key]})</label>
+              <input type="number" min="0" max={available[key]} value={random[key]}
+                onChange={(e) => setRandom((p) => ({ ...p, [key]: Number(e.target.value) }))} className={inputCls} />
+            </div>
+          ))}
         </div>
       )}
 
-      <div className="mt-8 border-t pt-4">
-        <button onClick={handleSubmit} disabled={loading} className="bg-green-600 text-white px-8 py-3 rounded font-bold hover:bg-green-700 disabled:bg-gray-400">
-          {loading ? 'Đang tạo...' : 'Xác nhận tạo đề'}
-        </button>
-        {error && <p className="text-red-500 mt-2 font-bold">{error.message}</p>}
-      </div>
-    </div>
+      <button disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2.5 rounded-lg text-sm font-medium">
+        {submitting ? 'Đang tạo...' : 'Xác nhận tạo đề'}
+      </button>
+    </form>
   );
 };
 

@@ -12,7 +12,7 @@ import QuestionBankPage from './pages/QuestionBankPage';
 import TeacherResults from './pages/TeacherResults';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
-
+import TeacherExamCreate from './pages/TeacherExamCreate';
 const PublicOnlyRoute = ({ children }) => {
   const token = localStorage.getItem('token');
   let user = null;
@@ -73,6 +73,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
                 <TeacherResults />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="teacher/exam-create"
+            element={
+              <ProtectedRoute allowedRoles={['teacher', 'admin']}>
+                <TeacherExamCreate />
               </ProtectedRoute>
             }
           />

@@ -13,13 +13,6 @@ const DIFFICULTY_MAP = {
   medium: { label: 'Trung bình', style: 'bg-amber-100 text-amber-700' },
   hard: { label: 'Khó', style: 'bg-red-100 text-red-700' },
 };
-
-const FALLBACK_SUBJECTS = [
-  { _id: 'sub-oop-java', code: '', name: 'Lập trình hướng đối tượng Java' },
-  { _id: 'sub-js', code: '', name: 'Lập trình với JavaScript' },
-  { _id: 'sub-db', code: '', name: 'Cơ sở dữ liệu' },
-];
-
 const INITIAL_FORM = {
   subjectId: '',
   content: '',
@@ -70,7 +63,7 @@ const QuestionBankPage = () => {
       try {
         const res = await fetchSubjects();
         const list = unwrapList(res);
-        const finalSubjects = list.length > 0 ? list : FALLBACK_SUBJECTS;
+        const finalSubjects = list;
         setSubjects(finalSubjects);
         if (finalSubjects.length > 0) {
           setFormData((prev) => ({
@@ -79,11 +72,7 @@ const QuestionBankPage = () => {
           }));
         }
       } catch (_) {
-        setSubjects(FALLBACK_SUBJECTS);
-        setFormData((prev) => ({
-          ...prev,
-          subjectId: prev.subjectId || FALLBACK_SUBJECTS[0]._id,
-        }));
+        setSubjects([]);
       }
     };
     loadSubjects();
@@ -99,9 +88,9 @@ const QuestionBankPage = () => {
         search: searchKeyword.trim() || undefined,
       });
       setQuestions(unwrapList(res));
-    } catch (_) {
-      setQuestions([]);
-    } finally {
+    } 
+    catch (err) { setQuestions([]); setErrorMsg(err.message); } 
+    finally {
       setLoading(false);
     }
   };

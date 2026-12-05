@@ -41,6 +41,7 @@ const Layout = () => {
   if (user?.role === 'teacher') {
     navItems.push({ to: '/teacher', label: 'Ngân hàng đề thi', icon: Library, end: true });
     navItems.push({ to: '/teacher/results', label: 'Bảng điểm & Thống kê', icon: BarChart3 });
+    navItems.push({ to: '/teacher/exam-create', label: 'Tạo đề thi', icon: ClipboardList });
   }
   if (user?.role === 'student') {
     navItems.push({ to: '/exams', label: 'Phòng thi trực tuyến', icon: ClipboardList });
