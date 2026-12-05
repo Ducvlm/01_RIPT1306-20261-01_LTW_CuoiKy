@@ -8,7 +8,10 @@ const getUserId = (user) => user?._id || user?.id || user?.userId;
 
 // Helper bốc ngẫu nhiên N câu hỏi theo môn + độ khó trong MongoDB
 const pickRandomQuestions = async ({ subjectId, teacherId, difficulty, count }) => {
-    const safeCount = Math.max(0, Number(count) || 0);
+    const safeCount = Number(count ?? 0);
+    if (!Number.isInteger(safeCount) || safeCount < 0) {
+        throw new Error('Số lượng câu hỏi không hợp lệ.');
+    }
     if (safeCount === 0) return [];
 
     const subjectObjId = mongoose.Types.ObjectId.isValid(subjectId)
@@ -56,12 +59,26 @@ const createTeacherExam = async (req, res) => {
             randomConfig,
         } = req.body;
 
-        if (!title || !subjectId || !duration || !openTime || !closeTime) {
-            return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin đề thi.' });
+        if (!mongoose.Types.ObjectId.isValid(teacherId)) {
+            return res.status(401).json({ message: 'Thông tin giảng viên không hợp lệ.' });
         }
-
-        if (new Date(closeTime) <= new Date(openTime)) {
-            return res.status(400).json({ message: 'Giờ đóng đề phải lớn hơn giờ mở đề.' });
+        if (typeof title !== 'string' || !title.trim() ||
+            !mongoose.Types.ObjectId.isValid(subjectId) || !openTime || !closeTime) {
+            return res.status(400).json({ message: 'Thông tin đề thi không hợp lệ.' });
+        }
+        const durationValue = Number(duration);
+        const attemptsValue = Number(maxAttempts ?? 1);
+        if (!Number.isInteger(durationValue) || durationValue <= 0 ||
+            !Number.isInteger(attemptsValue) || attemptsValue <= 0) {
+            return res.status(400).json({ message: 'Thời lượng hoặc số lần thi không hợp lệ.' });
+        }
+        const openDate = new Date(openTime);
+        const closeDate = new Date(closeTime);
+        if (Number.isNaN(openDate.getTime()) || Number.isNaN(closeDate.getTime()) || closeDate <= openDate) {
+            return res.status(400).json({ message: 'Giờ mở hoặc đóng đề không hợp lệ; giờ đóng phải lớn hơn giờ mở.' });
+        }
+        if (selectionMode != null && !['manual', 'random'].includes(selectionMode)) {
+            return res.status(400).json({ message: 'Chế độ chọn câu hỏi không hợp lệ.' });
         }
 
         let selectedQuestionIds = [];
@@ -88,7 +105,16 @@ const createTeacherExam = async (req, res) => {
 
             selectedQuestionIds = [...easyIds, ...mediumIds, ...hardIds];
         } else {
-            selectedQuestionIds = Array.isArray(questionIds) ? questionIds : [];
+            selectedQuestionIds = Array.isArray(questionIds) ? [...new Set(questionIds.map(String))] : [];
+            if (selectedQuestionIds.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+                return res.status(400).json({ message: 'ID câu hỏi không hợp lệ.' });
+            }
+            const validCount = await Question.countDocuments({
+                _id: { $in: selectedQuestionIds }, subjectId, teacherId
+            });
+            if (validCount !== selectedQuestionIds.length) {
+                return res.status(400).json({ message: 'Có câu hỏi không thuộc môn học hoặc ngân hàng của bạn.' });
+            }
         }
 
         if (selectedQuestionIds.length === 0) {
@@ -100,20 +126,26 @@ const createTeacherExam = async (req, res) => {
                 ? String(examCode).trim().toUpperCase()
                 : crypto.randomBytes(3).toString('hex').toUpperCase();
 
+        if (await Exam.exists({ examCode: generatedCode })) {
+            return res.status(400).json({ message: 'Mã đề thi đã tồn tại. Vui lòng sử dụng mã khác.' });
+        }
         const exam = await Exam.create({
             examCode: generatedCode,
             title: title.trim(),
             subjectId,
             questions: selectedQuestionIds,
-            duration: Number(duration),
-            openTime: new Date(openTime),
-            closeTime: new Date(closeTime),
-            maxAttempts: Number(maxAttempts) || 1,
+            duration: durationValue,
+            openTime: openDate,
+            closeTime: closeDate,
+            maxAttempts: attemptsValue,
             teacherId,
         });
 
         res.status(201).json(exam);
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({ message: 'Mã đề thi đã tồn tại. Vui lòng sử dụng mã khác.' });
+        }
         res.status(400).json({ message: error.message });
     }
 };
