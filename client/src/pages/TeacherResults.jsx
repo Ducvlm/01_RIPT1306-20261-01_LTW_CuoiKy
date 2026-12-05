@@ -11,6 +11,10 @@ import {
   FileSpreadsheet,
   AlertCircle,
   BookOpen,
+  Users,
+  TrendingUp,
+  Award,
+  CheckCircle2,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 
@@ -47,6 +51,14 @@ const getScoreBadge = (score) => {
   return 'bg-rose-50 text-rose-700 ring-rose-600/20';
 };
 
+const getBarColor = (min) => {
+  if (min >= 8) return 'bg-emerald-500 hover:bg-emerald-600';
+  if (min >= 6.5) return 'bg-indigo-500 hover:bg-indigo-600';
+  if (min >= 5) return 'bg-sky-500 hover:bg-sky-600';
+  if (min >= 4) return 'bg-amber-400 hover:bg-amber-500';
+  return 'bg-rose-400 hover:bg-rose-500';
+};
+
 const TeacherResults = () => {
   const navigate = useNavigate();
 
@@ -78,6 +90,21 @@ const TeacherResults = () => {
   });
   const [scoresLoading, setScoresLoading] = useState(false);
   const [scoresError, setScoresError] = useState('');
+
+  // Dữ liệu thống kê & phổ điểm (Aggregation Pipeline)
+  const [analytics, setAnalytics] = useState({
+    summary: {
+      totalAttempts: 0,
+      avgScore: 0,
+      maxScore: 0,
+      minScore: 0,
+      passedCount: 0,
+      excellentCount: 0,
+      passRate: 0,
+    },
+    distribution: [],
+  });
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   // 1. Tải danh sách kỳ thi khi vào trang
   useEffect(() => {
@@ -168,6 +195,42 @@ const TeacherResults = () => {
     };
   }, [selectedExamId, page, limit, sortKey, debouncedSearch]);
 
+  // 4. Gọi API thống kê & phổ điểm (Aggregation Pipeline) mỗi khi đổi kỳ thi
+  useEffect(() => {
+    if (!selectedExamId) return;
+    let cancelled = false;
+
+    const fetchAnalytics = async () => {
+      try {
+        setAnalyticsLoading(true);
+        const res = await axiosClient.get(`/results/exam/${selectedExamId}/analytics`);
+        if (!cancelled) {
+          setAnalytics({
+            summary: res.summary || {
+              totalAttempts: 0,
+              avgScore: 0,
+              maxScore: 0,
+              minScore: 0,
+              passedCount: 0,
+              excellentCount: 0,
+              passRate: 0,
+            },
+            distribution: Array.isArray(res.distribution) ? res.distribution : [],
+          });
+        }
+      } catch (err) {
+        console.error('Lỗi tải phổ điểm:', err);
+      } finally {
+        if (!cancelled) setAnalyticsLoading(false);
+      }
+    };
+
+    fetchAnalytics();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedExamId]);
+
   const handleSelectExam = (newExamId) => {
     setSelectedExamId(newExamId);
     setPage(1);
@@ -178,6 +241,8 @@ const TeacherResults = () => {
   const { pagination, items } = scoreboard;
   const startIndex = pagination.totalItems === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const endIndex = Math.min(pagination.page * pagination.limit, pagination.totalItems);
+  const { summary, distribution } = analytics;
+  const maxBucketCount = Math.max(1, ...distribution.map((d) => d.count));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -238,8 +303,169 @@ const TeacherResults = () => {
           </p>
         </div>
       ) : (
-        /* Khu vực Bảng điểm chi tiết */
-        <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="space-y-6">
+          {/* 4 Thẻ KPI Thống kê kỳ thi */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">Tổng lượt nộp bài</span>
+                <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Users size={18} />
+                </div>
+              </div>
+              <div className="mt-3 text-2xl font-bold text-slate-900">
+                {analyticsLoading ? '—' : summary.totalAttempts}
+              </div>
+              <p className="text-xs text-slate-500 mt-1">Lượt thi đã hoàn thành</p>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">Điểm trung bình</span>
+                <div className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                  <TrendingUp size={18} />
+                </div>
+              </div>
+              <div className="mt-3 text-2xl font-bold text-indigo-600">
+                {analyticsLoading ? '—' : `${summary.avgScore} / 10`}
+              </div>
+              <p className="text-xs text-slate-500 mt-1">Tính bằng Aggregation Pipeline</p>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">Cao nhất / Thấp nhất</span>
+                <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <Award size={18} />
+                </div>
+              </div>
+              <div className="mt-3 text-2xl font-bold text-slate-900">
+                {analyticsLoading ? '—' : `${summary.maxScore} / ${summary.minScore}`}
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                {!analyticsLoading ? `${summary.excellentCount} bài đạt Giỏi (≥ 8.0)` : 'Đang tính toán...'}
+              </p>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">Tỷ lệ đạt (≥ 5.0)</span>
+                <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 size={18} />
+                </div>
+              </div>
+              <div className="mt-3 text-2xl font-bold text-emerald-600">
+                {analyticsLoading ? '—' : `${summary.passRate}%`}
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                {!analyticsLoading
+                  ? `${summary.passedCount} / ${summary.totalAttempts} lượt đạt yêu cầu`
+                  : 'Đang tính toán...'}
+              </p>
+            </div>
+          </div>
+
+          {/* Biểu đồ Phổ điểm kỳ thi */}
+          <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <BarChart3 size={17} className="text-indigo-600" />
+                  Biểu đồ phổ điểm kỳ thi
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Phân bố số lượng bài thi theo 6 khoảng điểm (MongoDB $bucket Aggregation)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" /> Dưới 4
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-400" /> 4 - 5
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-500" /> 5 - 6.5
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" /> 6.5 - 8
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> 8 - 10
+                </span>
+              </div>
+            </div>
+
+            {analyticsLoading ? (
+              <div className="h-56 rounded-lg bg-slate-100 animate-pulse" />
+            ) : summary.totalAttempts === 0 ? (
+              <div className="h-44 flex flex-col items-center justify-center text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                <BarChart3 size={32} className="text-slate-300 mb-2" />
+                <p className="text-xs font-medium text-slate-500">
+                  Chưa có dữ liệu nộp bài để vẽ biểu đồ phổ điểm.
+                </p>
+              </div>
+            ) : (
+              <div className="relative pt-6 pb-2">
+                {/* Đường lưới nền */}
+                <div className="grid grid-cols-6 gap-3 sm:gap-6 items-end h-56 border-b border-slate-200 px-2 sm:px-6">
+                  {distribution.map((bucket) => {
+                    const heightPct =
+                      bucket.count > 0
+                        ? Math.max(10, Math.round((bucket.count / maxBucketCount) * 100))
+                        : 0;
+
+                    return (
+                      <div
+                        key={bucket.range}
+                        className="flex flex-col items-center justify-end h-full group"
+                      >
+                        {/* Nhãn số lượng & tỷ lệ trên đầu cột */}
+                        <div className="mb-1.5 text-center">
+                          <span className="text-xs font-bold text-slate-800">
+                            {bucket.count}
+                          </span>
+                          <span className="hidden sm:inline text-[11px] text-slate-400 ml-1">
+                            ({bucket.percentage}%)
+                          </span>
+                        </div>
+
+                        {/* Cột biểu đồ */}
+                        <div className="w-full max-w-[56px] flex-1 flex items-end">
+                          <div
+                            style={{ height: `${heightPct}%` }}
+                            title={`Khoảng ${bucket.range} (${bucket.level}): ${bucket.count} bài (${bucket.percentage}%)`}
+                            className={`w-full rounded-t-lg transition-all duration-300 ${
+                              bucket.count > 0
+                                ? getBarColor(bucket.min)
+                                : 'bg-slate-100 h-1.5'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Nhãn trục hoành */}
+                <div className="grid grid-cols-6 gap-3 sm:gap-6 px-2 sm:px-6 mt-2.5 text-center">
+                  {distribution.map((bucket) => (
+                    <div key={bucket.range}>
+                      <div className="text-xs font-semibold text-slate-700">
+                        {bucket.range}
+                      </div>
+                      <div className="text-[11px] text-slate-400 hidden sm:block">
+                        {bucket.level}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Khu vực Bảng điểm chi tiết */}
+          <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
           {/* Thanh công cụ tìm kiếm, sắp xếp, số dòng/trang */}
           <div className="p-4 border-b border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -439,6 +665,7 @@ const TeacherResults = () => {
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
     </div>

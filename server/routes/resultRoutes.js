@@ -5,7 +5,8 @@ const {
     getMyHistory,
     getAttemptDetail,
     getTeacherExams,
-    getExamScoreboard
+    getExamScoreboard,
+    getExamAnalytics
 } = require('../controllers/resultController');
 
 // Tất cả API kết quả & lịch sử thi đều yêu cầu đăng nhập
@@ -15,8 +16,9 @@ router.use(verifyToken);
 router.get('/my-history', getMyHistory);
 router.get('/attempt/:attemptId', getAttemptDetail);
 
-// Bảng điểm Giảng viên (yêu cầu quyền teacher hoặc admin)
+// Bảng điểm & Thống kê phổ điểm Giảng viên (yêu cầu quyền teacher hoặc admin)
 router.get('/exams', verifyRole(['teacher', 'admin']), getTeacherExams);
 router.get('/exam/:examId/scores', verifyRole(['teacher', 'admin']), getExamScoreboard);
+router.get('/exam/:examId/analytics', verifyRole(['teacher', 'admin']), getExamAnalytics);
 
 module.exports = router;
