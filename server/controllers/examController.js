@@ -1,6 +1,136 @@
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const Exam = require('../models/Exam');
+const Question = require('../models/Question');
 const ExamAttempt = require('../models/ExamAttempts');
 
+const getUserId = (user) => user?._id || user?.id || user?.userId;
+
+// Helper bốc ngẫu nhiên N câu hỏi theo môn + độ khó trong MongoDB
+const pickRandomQuestions = async ({ subjectId, teacherId, difficulty, count }) => {
+    const safeCount = Math.max(0, Number(count) || 0);
+    if (safeCount === 0) return [];
+
+    const subjectObjId = mongoose.Types.ObjectId.isValid(subjectId)
+        ? new mongoose.Types.ObjectId(subjectId)
+        : subjectId;
+    const teacherObjId = mongoose.Types.ObjectId.isValid(teacherId)
+        ? new mongoose.Types.ObjectId(teacherId)
+        : teacherId;
+
+    const matched = await Question.aggregate([
+        {
+            $match: {
+                subjectId: subjectObjId,
+                teacherId: teacherObjId,
+                difficulty,
+            },
+        },
+        { $sample: { size: safeCount } },
+        { $project: { _id: 1 } },
+    ]);
+
+    if (matched.length < safeCount) {
+        throw new Error(
+            `Không đủ câu hỏi mức "${difficulty}" (cần ${safeCount}, hiện có ${matched.length}).`
+        );
+    }
+
+    return matched.map((item) => item._id);
+};
+
+// POST /api/teacher/exams — Giảng viên tạo đề thi (thủ công hoặc ngẫu nhiên)
+const createTeacherExam = async (req, res) => {
+    try {
+        const teacherId = getUserId(req.user);
+        const {
+            title,
+            subjectId,
+            examCode,
+            duration,
+            openTime,
+            closeTime,
+            maxAttempts,
+            selectionMode,
+            questionIds,
+            randomConfig,
+        } = req.body;
+
+        if (!title || !subjectId || !duration || !openTime || !closeTime) {
+            return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin đề thi.' });
+        }
+
+        if (new Date(closeTime) <= new Date(openTime)) {
+            return res.status(400).json({ message: 'Giờ đóng đề phải lớn hơn giờ mở đề.' });
+        }
+
+        let selectedQuestionIds = [];
+
+        if (selectionMode === 'random') {
+            const easyIds = await pickRandomQuestions({
+                subjectId,
+                teacherId,
+                difficulty: 'easy',
+                count: randomConfig?.easy,
+            });
+            const mediumIds = await pickRandomQuestions({
+                subjectId,
+                teacherId,
+                difficulty: 'medium',
+                count: randomConfig?.medium,
+            });
+            const hardIds = await pickRandomQuestions({
+                subjectId,
+                teacherId,
+                difficulty: 'hard',
+                count: randomConfig?.hard,
+            });
+
+            selectedQuestionIds = [...easyIds, ...mediumIds, ...hardIds];
+        } else {
+            selectedQuestionIds = Array.isArray(questionIds) ? questionIds : [];
+        }
+
+        if (selectedQuestionIds.length === 0) {
+            return res.status(400).json({ message: 'Đề thi phải có ít nhất 1 câu hỏi.' });
+        }
+
+        const generatedCode =
+            examCode && String(examCode).trim()
+                ? String(examCode).trim().toUpperCase()
+                : crypto.randomBytes(3).toString('hex').toUpperCase();
+
+        const exam = await Exam.create({
+            examCode: generatedCode,
+            title: title.trim(),
+            subjectId,
+            questions: selectedQuestionIds,
+            duration: Number(duration),
+            openTime: new Date(openTime),
+            closeTime: new Date(closeTime),
+            maxAttempts: Number(maxAttempts) || 1,
+            teacherId,
+        });
+
+        res.status(201).json(exam);
+    } catch (error) {
+        res.status(400).json({ message: error.message });
+    }
+};
+
+// GET /api/teacher/exams — Giảng viên xem danh sách đề thi đã tạo
+const getTeacherExams = async (req, res) => {
+    try {
+        const teacherId = getUserId(req.user);
+        const exams = await Exam.find({ teacherId })
+            .populate('subjectId', 'subjectCode name')
+            .sort({ createdAt: -1 });
+
+        res.status(200).json(exams);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
 
 const getAllExams = async (req, res) => {
     try {
@@ -35,11 +165,10 @@ const getAllExams = async (req, res) => {
     }
 };
 
-
 const joinExam = async (req, res) => {
     try {
         const { examCode } = req.body;
-        const userId = req.user.userId;
+        const userId = getUserId(req.user);
 
         if (!examCode || !examCode.trim()) {
             return res.status(400).json({ message: 'Vui lòng nhập mã đề thi!' });
@@ -61,7 +190,6 @@ const joinExam = async (req, res) => {
             return res.status(403).json({ message: 'Kỳ thi này đã đóng!' });
         }
 
-        
         let attempt = await ExamAttempt.findOne({
             userId,
             examId: exam._id,
@@ -89,7 +217,6 @@ const joinExam = async (req, res) => {
             });
         }
 
-        
         const safeQuestions = exam.questions.map((q) => ({
             _id: q._id,
             content: q.content,
@@ -118,17 +245,16 @@ const joinExam = async (req, res) => {
     }
 };
 
-
 const submitExam = async (req, res) => {
     try {
         const { attemptId, answers } = req.body;
-        const userId = req.user.userId;
+        const userId = getUserId(req.user);
 
         const attempt = await ExamAttempt.findById(attemptId);
         if (!attempt) {
             return res.status(404).json({ message: 'Không tìm thấy phiên làm bài!' });
         }
-        if (attempt.userId.toString() !== userId) {
+        if (attempt.userId.toString() !== String(userId)) {
             return res.status(403).json({ message: 'Bạn không có quyền nộp bài làm này!' });
         }
         if (attempt.status === 'submitted') {
@@ -140,7 +266,6 @@ const submitExam = async (req, res) => {
             return res.status(404).json({ message: 'Không tìm thấy đề thi!' });
         }
 
-        
         const now = Date.now();
         const endByDuration = new Date(attempt.startTime).getTime() + exam.duration * 60 * 1000;
         const endByCloseTime = new Date(exam.closeTime).getTime();
@@ -150,7 +275,6 @@ const submitExam = async (req, res) => {
             return res.status(400).json({ message: 'Đã quá thời gian nộp bài!' });
         }
 
-        
         const submittedAnswers = Array.isArray(answers) ? answers : [];
         const answerMap = new Map();
         submittedAnswers.forEach((item) => {
@@ -159,7 +283,6 @@ const submitExam = async (req, res) => {
             }
         });
 
-        
         let correctCount = 0;
         exam.questions.forEach((q) => {
             const selected = answerMap.get(q._id.toString()) || [];
@@ -187,7 +310,6 @@ const submitExam = async (req, res) => {
 
         res.status(200).json({
             message: 'Nộp bài thành công!',
-            attemptId: attempt._id,
             score,
             correctCount,
             totalQuestions
@@ -198,4 +320,10 @@ const submitExam = async (req, res) => {
     }
 };
 
-module.exports = { getAllExams, joinExam, submitExam };
+module.exports = {
+    getAllExams,
+    joinExam,
+    submitExam,
+    createTeacherExam,
+    getTeacherExams,
+};
