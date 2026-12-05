@@ -8,6 +8,7 @@ import ExamRoom from './pages/ExamRoom';
 import ExamList from './pages/ExamList';
 import ExamHistory from './pages/ExamHistory';
 import AttemptDetail from './pages/AttemptDetail';
+import QuestionBankPage from './pages/QuestionBankPage';
 import TeacherResults from './pages/TeacherResults';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -28,16 +29,6 @@ const PublicOnlyRoute = ({ children }) => {
   }
   return children;
 };
-
-const WorkspacePlaceholder = ({ title, description }) => (
-  <div className="min-h-[calc(100vh-8rem)] flex flex-col items-center justify-center text-center px-4">
-    <span className="px-3 py-1 rounded-full border border-indigo-100 bg-indigo-50/70 text-xs font-medium text-indigo-700">
-      Phân hệ đang tích hợp
-    </span>
-    <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-    <p className="mt-2 text-sm text-slate-500 max-w-md leading-relaxed">{description}</p>
-  </div>
-);
 
 function App() {
   return (
@@ -73,10 +64,7 @@ function App() {
             path="teacher"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <WorkspacePlaceholder
-                  title="Ngân hàng đề thi & Câu hỏi"
-                  description="Khu vực dành cho giảng viên biên soạn câu hỏi trắc nghiệm và tổ chức ca thi."
-                />
+                <QuestionBankPage />
               </ProtectedRoute>
             }
           />
