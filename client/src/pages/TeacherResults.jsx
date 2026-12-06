@@ -113,7 +113,7 @@ const TeacherResults = () => {
       try {
         setExamsLoading(true);
         setExamsError('');
-        const res = await axiosClient.get('/teacher/exams');
+        const res = await axiosClient.get('/results/exams');
         const list = Array.isArray(res) ? res : [];
         if (!cancelled) {
           setExams(list);

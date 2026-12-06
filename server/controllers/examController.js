@@ -342,6 +342,7 @@ const submitExam = async (req, res) => {
 
         res.status(200).json({
             message: 'Nộp bài thành công!',
+            attemptId: attempt._id,
             score,
             correctCount,
             totalQuestions
