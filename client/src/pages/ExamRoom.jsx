@@ -28,7 +28,7 @@ const ExamRoom = () => {
   const [result, setResult] = useState(null);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
 
-  // 1. Gọi API vào phòng thi & tính đồng hồ theo giờ Server
+  
   useEffect(() => {
     const initExam = async () => {
       try {
@@ -72,14 +72,14 @@ const ExamRoom = () => {
     initExam();
   }, [examCode]);
 
-  // 2. Lưu nháp vào localStorage mỗi khi chọn đáp án
+  
   useEffect(() => {
     if (attemptId && !isSubmitted) {
       localStorage.setItem(`nhap_${attemptId}`, JSON.stringify(answers));
     }
   }, [answers, attemptId, isSubmitted]);
 
-  // 3. Gửi bài lên Server chấm điểm
+  
   const handleSubmit = useCallback(
     async (isAuto = false) => {
       if (!attemptId || isSubmitted) return;
@@ -110,7 +110,7 @@ const ExamRoom = () => {
     [attemptId, answers, isSubmitted]
   );
 
-  // 4. Đồng hồ đếm ngược & tự động nộp khi hết giờ
+  
   useEffect(() => {
     if (loading || error || isSubmitted || !attemptId) return;
     if (timeLeft <= 0) {
@@ -121,7 +121,7 @@ const ExamRoom = () => {
     return () => clearInterval(timerId);
   }, [timeLeft, loading, error, isSubmitted, attemptId, handleSubmit]);
 
-  // 5. Cảnh báo rời tab thi
+  
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden && !isSubmitted && attemptId) {
